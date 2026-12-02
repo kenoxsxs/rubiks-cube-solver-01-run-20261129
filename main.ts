@@ -341,6 +341,16 @@ function solveCube(cp, co, ep, eo) {
   return bestSol;
 }
 
+// Round 2: inverse of a cube state. If T solves C^-1 (C^-1 * T = I) then
+// T^-1 solves C. The inverse has the same optimal length but a different
+// search tree, so solving both and taking the shorter can beat solving one.
+function invertCube(cp, co, ep, eo) {
+  const icp = new Array(8), ico = new Array(8), iep = new Array(12), ieo = new Array(12);
+  for (let i = 0; i < 8; i++) { icp[cp[i]] = i; ico[cp[i]] = (3 - co[i]) % 3; }
+  for (let i = 0; i < 12; i++) { iep[ep[i]] = i; ieo[ep[i]] = eo[i]; }
+  return { cp: icp, co: ico, ep: iep, eo: ieo };
+}
+
 // ---------- main ----------
 const TOTAL_NODES = 60000000;
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
@@ -355,8 +365,18 @@ for (let ci = 0; ci < n; ci++) {
   const id = ids[ci];
   const cube = parseFacelets(readFileSync(join(I, id, 'cube.txt'), 'utf8').trim());
   if (cube === null) throw new Error(id + '/cube.txt names no cube');
-  nodeLimit = nodes + Math.floor((TOTAL_NODES - nodes) / (n - ci));
-  const sol = solveCube(cube.cp, cube.co, cube.ep, cube.eo);
+  const share = Math.floor((TOTAL_NODES - nodes) / (n - ci));
+  const half = Math.floor(share / 2);
+  nodeLimit = nodes + half;
+  const solA = solveCube(cube.cp, cube.co, cube.ep, cube.eo);
+  let sol = solA ? solA.slice() : null;
+  const inv = invertCube(cube.cp, cube.co, cube.ep, cube.eo);
+  nodeLimit = nodes + (share - half);
+  const solB = solveCube(inv.cp, inv.co, inv.ep, inv.eo);
+  if (solB) {
+    const cand = solB.slice().reverse().map((m) => INV[m]);
+    if (!sol || cand.length < sol.length) sol = cand;
+  }
   let out = '';
   if (sol) {
     const cp = cube.cp.slice(), co = cube.co.slice(), ep = cube.ep.slice(), eo = cube.eo.slice();
